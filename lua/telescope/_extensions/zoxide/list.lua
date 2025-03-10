@@ -58,6 +58,36 @@ local fuzzy_with_z_score_bias = function(opts)
 	})
 end
 
+local entry_display = require("telescope.pickers.entry_display")
+
+-- Create the displayer outside make_display for better performance
+local displayer = entry_display.create({
+	separator = " ",
+	items = {
+		{ width = 7 }, -- Fixed width for score column
+		{ remaining = true }, -- Remaining space for path
+	},
+})
+
+local function make_display(opts)
+	return function(entry)
+		-- Format score with 2 decimal places
+		local score = entry.z_score and string.format("%6.2f", entry.z_score) or "  0.00"
+
+		-- Create display components
+		local display_components = {
+			-- Score with highlight
+			{ score, "TelescopeResultsNumber" },
+
+			-- Path with directory highlighting
+			entry.value,
+		}
+
+		-- Return the formatted display
+		return displayer(display_components)
+	end
+end
+
 local entry_maker = function(item)
 	local trimmed = string.gsub(item, "^%s*(.-)%s*$", "%1")
 	local item_path = string.gsub(trimmed, "^[^%s]* (.*)$", "%1")
@@ -66,7 +96,7 @@ local entry_maker = function(item)
 	return {
 		value = item_path,
 		ordinal = item_path,
-		display = item_path,
+		display = make_display(),
 		z_score = score,
 		path = item_path,
 	}
@@ -88,6 +118,33 @@ local create_mapping = function(prompt_bufnr, mapping_config)
 			mapping_config.after_action(selection)
 		end
 	end
+end
+
+local function make_display(opts)
+	local display = function(entry)
+		local to_display = {}
+		local hl_group = {}
+
+		-- Add z-score display with right alignment
+		local score = string.format("%6.2f ", entry.z_score or 0)
+		table.insert(to_display, { score, hl_group = { { { 0, #score }, "TelescopeResultsNumber" } } })
+
+		-- Add file path
+		local path = entry.value
+		table.insert(to_display, { path })
+
+		-- Add directory highlight
+		local dir_hl = require("telescope.utils").transform_path({ cwd = opts.cwd })(path)
+		if dir_hl then
+			table.insert(hl_group, dir_hl)
+		end
+
+		return table.concat(vim.tbl_map(function(t)
+			return t[1]
+		end, to_display)), hl_group
+	end
+
+	return display
 end
 
 return function(opts)
